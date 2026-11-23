@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intrusion Detection with Suricata: Rules, Alerts, and Logs — Field Notes</title>
+  <meta name="description" content="Lab write-up: HIDS vs NIDS, how an IDS signature is built, and writing a Suricata rule that alerts on HTTP GET requests leaving the home network.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../chana.css">
+  <script src="../chana.js" defer></script>
+</head>
+
+<body class="blog-page">
+
+<nav>
+  <ul class="nav-links">
+    <li><a href="../index.html#top">Home</a></li>
+    <li><a href="../assets/Chantelle_Troutman_Resume-2.pdf" target="_blank">Resume</a></li>
+    <li><a href="../index.html#contact">Contact</a></li>
+    <li><a href="../index.html#projects">Projects</a></li>
+    <li><a href="../index.html#experience">Experience</a></li>
+    <li><a href="../blog.html" class="active">Blog</a></li>
+    <li class="social">
+      <a href="https://www.linkedin.com/in/chantelle-troutman-b953033a5/" target="_blank"><img src="../linkedInd.png" alt="LinkedIn"></a>
+      <a href="https://github.com/chana3466" target="_blank"><img src="../github.png" alt="GitHub"></a>
+    </li>
+  </ul>
+</nav>
+
+<main class="post">
+  <article class="wrap post-wrap">
+
+    <a href="../blog.html" class="post-back">← All posts</a>
+
+    <header class="post-header">
+      <span class="kicker">Lab Write-up · <time datetime="2026-11-21">Nov 21, 2026</time></span>
+      <h1 class="post-h1">Intrusion Detection with Suricata: Rules, Alerts, and Logs</h1>
+      <p class="post-dek">An IDS is only as good as the rules you give it. This lab was about reading a signature line by line, then running it against real traffic and watching the alerts land.</p>
+    </header>
+
+    <table class="spec post-spec">
+      <tr><th>Lab</th><td>Examine alerts, logs, and rules with Suricata</td></tr>
+      <tr><th>Focus</th><td>IDS / IPS · signatures · log analysis</td></tr>
+      <tr><th>Tools</th><td>Suricata · jq · Bash</td></tr>
+      <tr><th>Topic</th><td>Network detection &amp; response</td></tr>
+    </table>
+
+    <div class="prose">
+      <div class="callout">
+        <strong>Note:</strong> This is about how detection rules work and how I approached the lab &mdash; not the lab&rsquo;s check-your-progress answers.
+      </div>
+
+      <h2>HIDS vs. NIDS</h2>
+      <p>
+        An intrusion detection system (IDS) watches for known-bad activity and raises an alert when it sees it. There
+        are two flavors, and the difference is <em>where</em> they watch:
+      </p>
+      <ul>
+        <li><strong>HIDS</strong> (host-based) runs on a single machine and watches that host &mdash; its logs, files, and processes. Good for catching something already <em>on</em> the box.</li>
+        <li><strong>NIDS</strong> (network-based) sits on the network and inspects the traffic flowing across a segment. Good for catching something <em>crossing</em> the wire.</li>
+      </ul>
+      <p>Suricata, the tool in this lab, is a NIDS &mdash; and more. It can run as an IDS (alert), an IPS (alert and block), and as an NSM (network security monitoring) tool that records rich telemetry about what it sees.</p>
+
+      <h2>Signatures, a.k.a. rules</h2>
+      <p>
+        A signature is a pattern that describes the traffic you want to catch. If a packet matches every condition in
+        the rule, the IDS takes the action you specified. Here&rsquo;s the rule I worked with:
+      </p>
+      <pre><code># Custom rule for an HTTP connection
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"GET on wire"; flow:established; content:"GET"; sid:12345; rev:1;)</code></pre>
+      <p>It looks dense, but it breaks into three clean parts: an <strong>action</strong>, a <strong>header</strong>, and the <strong>rule options</strong> in parentheses.</p>
+
+      <h3>The action</h3>
+      <p>
+        The first word, <code>alert</code>, is what Suricata does on a match. Other actions include <code>drop</code>
+        and <code>reject</code> (used when it&rsquo;s running inline as an IPS) and <code>pass</code> to let traffic
+        through.
+      </p>
+
+      <h3>The header</h3>
+      <p>Everything up to the opening parenthesis describes <em>which</em> traffic to match. Reading it left to right:</p>
+      <ul>
+        <li><strong>Protocol</strong> &mdash; <code>http</code>. The rule only applies to HTTP traffic (which rides on <strong>TCP</strong> underneath; the alert output shows <code>{TCP}</code> as the transport).</li>
+        <li><strong>Source</strong> &mdash; <code>$HOME_NET any</code>: the source IP (the home network variable) and the source port (<code>any</code>).</li>
+        <li><strong>Direction</strong> &mdash; the arrow <code>-&gt;</code> shows which way the traffic flows: from the source on the left to the destination on the right.</li>
+        <li><strong>Destination</strong> &mdash; <code>$EXTERNAL_NET any</code>: the destination IP (anything outside the home network) and the destination port (<code>any</code>).</li>
+      </ul>
+      <p>
+        So the header reads: HTTP traffic leaving the home network, headed anywhere external. <code>$HOME_NET</code>
+        and <code>$EXTERNAL_NET</code> are variables defined in Suricata&rsquo;s config, which keeps the rule
+        portable &mdash; you set the actual subnets in one place.
+      </p>
+
+      <h3>The rule options</h3>
+      <p>The part in parentheses, with each option separated by a semicolon, is where you narrow things down:</p>
+      <ul>
+        <li><code>msg:"GET on wire"</code> &mdash; the text printed with the alert, so you know why it fired.</li>
+        <li><code>flow:established</code> &mdash; only match packets on an already-established connection.</li>
+        <li><code>content:"GET"</code> &mdash; look for the string <code>GET</code>, i.e. an HTTP GET request.</li>
+        <li><code>sid:12345</code> &mdash; the signature ID, a unique number for this rule.</li>
+        <li><code>rev:1</code> &mdash; the revision, so you can version a rule as you edit it.</li>
+      </ul>
+      <p>
+        Put together: <strong>alert any time an HTTP GET request leaves the home network for the outside.</strong>
+        Configuring the options is the whole point &mdash; it&rsquo;s how you filter the firehose of traffic down to
+        exactly what you&rsquo;re looking for.
+      </p>
+
+      <h2>Running it</h2>
+      <p>
+        I ran Suricata against a provided packet-capture file using my custom rule, pointing it at the sample traffic
+        rather than a live interface:
+      </p>
+      <pre><code>sudo suricata -r sample.pcap -S custom.rules -k none</code></pre>
+      <p>
+        Every time a packet met all the conditions, Suricata wrote an alert to <code>fast.log</code> &mdash; a quick,
+        one-line-per-alert format that&rsquo;s handy for a fast sanity check:
+      </p>
+      <pre><code>[1:12345:1] GET on wire [**] [Priority: 3] {TCP} 172.21.224.2:49652 -> 142.250.1.139:80</code></pre>
+      <p>
+        You can read the whole story in that one line: the rule that fired, the message, and the source IP:port
+        <code>-&gt;</code> destination IP:port &mdash; the same header anatomy from the rule, now showing the real
+        addresses.
+      </p>
+
+      <h2>The richer log: eve.json</h2>
+      <p>
+        <code>fast.log</code> is quick but shallow. Suricata&rsquo;s main log is <code>eve.json</code>, which records
+        far more detail in JSON &mdash; so it&rsquo;s built for analysis, not just eyeballing. I used <code>jq</code>
+        to make it readable and to pull out just the fields I cared about:
+      </p>
+      <pre><code>jq -c "[.timestamp,.flow_id,.alert.signature,.proto,.dest_ip]" /var/log/suricata/eve.json</code></pre>
+      <p>
+        One field that stood out was <code>flow_id</code>: Suricata tags every packet in the same network flow with
+        the same id, so you can pull back every event for a single conversation and follow it end to end. That&rsquo;s
+        exactly the kind of correlation you need when you&rsquo;re investigating, not just alerting.
+      </p>
+
+      <h2>What I took away</h2>
+      <p>
+        The big shift was seeing an alert not as magic, but as a rule I wrote matching a pattern I defined. Reading
+        the signature, the <code>fast.log</code> line, and the <code>eve.json</code> event side by side, they&rsquo;re
+        all the same facts at different levels of detail. And it ties straight back to my
+        <a href="log-formats.html">log-formats post</a> &mdash; <code>fast.log</code> is basically syslog-style text,
+        while <code>eve.json</code> is the JSON format that makes real analysis possible.
+      </p>
+
+      <h2>The defensive angle</h2>
+      <p>
+        As a defender, this is how you tune detection to your own network: write specific rules, test them against
+        captured traffic, and confirm they fire on what you expect and stay quiet on what you don&rsquo;t &mdash;
+        before you ever trust them in production.
+      </p>
+    </div>
+
+  </article>
+</main>
+
+<footer class="footer blog-footer">
+  <div class="footer-row">
+    <span>&copy; 2026 Chantelle Troutman</span>
+    <a href="../blog.html">All posts →</a>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading the Logs: Four Formats Analysts Should Know — Field Notes</title>
+  <meta name="description" content="Cert progress: the four log formats every security analyst runs into — syslog, CSV, XML, and JSON — and how to read each one.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../chana.css">
+  <script src="../chana.js" defer></script>
+</head>
+
+<body class="blog-page">
+
+<nav>
+  <ul class="nav-links">
+    <li><a href="../index.html#top">Home</a></li>
+    <li><a href="../assets/Chantelle_Troutman_Resume-2.pdf" target="_blank">Resume</a></li>
+    <li><a href="../index.html#contact">Contact</a></li>
+    <li><a href="../index.html#projects">Projects</a></li>
+    <li><a href="../index.html#experience">Experience</a></li>
+    <li><a href="../blog.html" class="active">Blog</a></li>
+    <li class="social">
+      <a href="https://www.linkedin.com/in/chantelle-troutman-b953033a5/" target="_blank"><img src="../linkedInd.png" alt="LinkedIn"></a>
+      <a href="https://github.com/chana3466" target="_blank"><img src="../github.png" alt="GitHub"></a>
+    </li>
+  </ul>
+</nav>
+
+<main class="post">
+  <article class="wrap post-wrap">
+
+    <a href="../blog.html" class="post-back">← All posts</a>
+
+    <header class="post-header">
+      <span class="kicker">Cert Progress · <time datetime="2026-11-21">Nov 21, 2026</time></span>
+      <h1 class="post-h1">Reading the Logs: Four Formats Analysts Should Know</h1>
+      <p class="post-dek">Logs are where an analyst spends most of their time. Before you can hunt through them, you have to be able to read them &mdash; and they don&rsquo;t all look the same. These are the four formats I keep running into.</p>
+    </header>
+
+    <table class="spec post-spec">
+      <tr><th>Cert</th><td>Google Cybersecurity Certificate</td></tr>
+      <tr><th>Topic</th><td>Detection &amp; response — log formats</td></tr>
+      <tr><th>Why it matters</th><td>Every alert, every investigation starts in a log</td></tr>
+    </table>
+
+    <div class="prose">
+      <h2>What a log actually is</h2>
+      <p>
+        A log is just a record of an event: something happened, and a system wrote down a line about it &mdash; a
+        login, a blocked connection, a file that changed. A single device can produce millions of these a day. The
+        job of a security analyst is to read them, filter them, and spot the handful that matter. The catch is that
+        different tools write logs in different <em>formats</em>, and you need to recognize each one on sight.
+      </p>
+
+      <h2>1. Syslog</h2>
+      <p>
+        Syslog is the classic Unix/Linux logging standard. An entry is mostly plain text: a timestamp, the host and
+        the program that generated it, and then a human-readable message. It&rsquo;s compact and easy to skim, which
+        is why so much networking and server gear speaks it.
+      </p>
+      <pre><code>Nov 21 09:14:02 web-01 sshd[1245]: Failed password for root from 10.0.0.5 port 52244 ssh2</code></pre>
+      <p>Readable at a glance, but the fields aren&rsquo;t labeled, so parsing it programmatically takes more work.</p>
+
+      <h2>2. CSV</h2>
+      <p>
+        Comma-separated values: one row per event, fields split by commas, usually with a header row naming the
+        columns. CSV is handy because it drops straight into a spreadsheet, so you can sort and filter without any
+        special tooling.
+      </p>
+      <pre><code>timestamp,src_ip,dest_ip,action
+2026-11-21T09:14:02Z,10.0.0.5,142.250.1.139,ALLOW
+2026-11-21T09:14:07Z,10.0.0.5,142.250.1.139,BLOCK</code></pre>
+      <p>Simple and flat &mdash; great for tabular data, but awkward once events have nested or optional fields.</p>
+
+      <h2>3. XML</h2>
+      <p>
+        XML wraps every field in a named tag, with opening and closing tags around each value. It&rsquo;s verbose,
+        but the structure is explicit and it handles nesting well, so you&rsquo;ll see it in Windows event logs and
+        plenty of enterprise tools.
+      </p>
+      <pre><code>&lt;event&gt;
+  &lt;timestamp&gt;2026-11-21T09:14:02Z&lt;/timestamp&gt;
+  &lt;src_ip&gt;10.0.0.5&lt;/src_ip&gt;
+  &lt;action&gt;BLOCK&lt;/action&gt;
+&lt;/event&gt;</code></pre>
+      <p>Self-describing, but all those tags make it heavy to read and heavy to store.</p>
+
+      <h2>4. JSON</h2>
+      <p>
+        JSON is the modern default. Data lives in <code>key: value</code> pairs, it nests cleanly, and almost every
+        tool can read and write it &mdash; which is why it&rsquo;s the standard output for a lot of security tools.
+        (Suricata&rsquo;s main <code>eve.json</code> log, which I dig into in my IDS write-up, is JSON for exactly
+        this reason.)
+      </p>
+      <pre><code>{
+  "timestamp": "2026-11-21T09:14:02Z",
+  "src_ip": "10.0.0.5",
+  "dest_ip": "142.250.1.139",
+  "event_type": "alert",
+  "action": "blocked"
+}</code></pre>
+      <p>Labeled like XML but far lighter, and tools like <code>jq</code> make querying it fast.</p>
+
+      <h2>What clicked for me</h2>
+      <p>
+        The pattern underneath all four is the same: a timestamp, who/what was involved, and what happened. Once I
+        stopped reading the <em>punctuation</em> and started reading the <em>fields</em>, the format stopped
+        mattering &mdash; syslog, CSV, XML, and JSON are just different wrappers around the same handful of facts.
+        The trade-off is readability versus structure: syslog and CSV are easy for a human to eyeball, while XML and
+        JSON are easier for a machine to parse and query at scale.
+      </p>
+
+      <h2>Next</h2>
+      <p>
+        Next up is putting this to use: intrusion detection systems and writing rules in Suricata, where the alerts
+        land in exactly these kinds of log files.
+      </p>
+    </div>
+
+  </article>
+</main>
+
+<footer class="footer blog-footer">
+  <div class="footer-row">
+    <span>&copy; 2026 Chantelle Troutman</span>
+    <a href="../blog.html">All posts →</a>
+  </div>
+</footer>
+
+</body>
+</html>

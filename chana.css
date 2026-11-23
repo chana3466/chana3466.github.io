@@ -11,7 +11,8 @@
   --rule: rgba(20, 19, 23, 0.85);
   --hair: rgba(20, 19, 23, 0.18);
   --navy: #020150;         /* original site navy */
-  --pink: #e66aa8;         /* "Waves" cover pink */
+  --pink: #2fb8b5;         /* lighter teal accent */
+  --cover-pink: #e66aa8;   /* "Waves" cover pink (kept pink) */
   --night: #1f1f1f;        /* original Pac-Man background */
 
   --sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
@@ -877,7 +878,7 @@ nav ul li.social img { height: 25px; width: auto; }
   line-height: 0.8;
   letter-spacing: 0.01em;
   text-align: center;
-  color: var(--pink);
+  color: var(--cover-pink);
   -webkit-text-stroke: clamp(3px, 0.35vw, 5px) #3a2a33;
   paint-order: stroke fill;
   transform: scaleX(1.08);
@@ -885,7 +886,7 @@ nav ul li.social img { height: 25px; width: auto; }
 }
 /* pink band with stacked dark/cream rules around it */
 .cover-frame {
-  background: var(--pink);
+  background: var(--cover-pink);
   padding: clamp(16px, 2.2vw, 26px);
   padding-top: clamp(30px, 3vw, 38px);
   border: 3px solid #3a2a33;
